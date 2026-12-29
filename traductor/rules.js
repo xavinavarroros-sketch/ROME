@@ -9,6 +9,7 @@
 
   function es(s) {
     s = clean(s).replace(/¿\s+/g, '¿');
+    s = s.replace(/^e[,.\s]+(?!h?i)(?=\S)/i, '');
     const full = s;
     s = s.replace(rx('eh+|ehm+|em+|mm+|hm+|um+|o sea|en plan|digamos|y tal|o algo así|ya sabes'), ' ').replace(/[,.]?\s*¿(?:sabes|no|vale|eh)\s*\?/giu, '. ');
     s = clean(s).replace(/^(?:(?:bueno|pues|a ver|mira|vale|entonces)[\s,.]+)+(?=(?:\S+\s+){2})/iu, '');
