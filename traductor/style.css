@@ -89,3 +89,5 @@ dialog form:first-child{display:flex;justify-content:space-between;align-items:c
 @media (orientation:landscape) and (max-height:500px){#talk{grid-template:1fr/1fr 200px 1fr}nav{grid-template-columns:1fr 1fr;align-content:center}#b-go,#wave,#state{grid-column:1/-1}#b-go{grid-row:2}#state{order:9}.side.ru,.side.es,.flip .side.ru{border-radius:0;rotate:none;padding-left:calc(20px + env(safe-area-inset-left));padding-right:calc(20px + env(safe-area-inset-right))}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01s!important}#checks li.now i{border-right-color:var(--go)}}
 #p-sub.yes{color:var(--ok);font-weight:700;font-size:19px}
+.tag.yes{color:var(--p);background:var(--t);font-weight:700;padding:6px 12px;border-radius:10px}
+.row input[type=checkbox]{width:28px;height:28px;accent-color:var(--go)}

@@ -139,6 +139,7 @@ let chain = Promise.resolve(), queued = 0;
 onmessage = ({ data: m }) => {
   if (m.type === 'force') { force = m.lang; return; }
   if (m.type === 'end') { endNow = !!seg; return; }
+  if (m.type === 'prev') { prev = m.lang; return; }
   if (m.type === 'pause') { endMs = m.ms; return; }
   if (m.type === 'audio' && queued > 200) return;
   queued++;

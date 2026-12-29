@@ -85,7 +85,7 @@ async function prepare() {
   }
   prep = false; $('#p-bar').hidden = true; $('#s-done').hidden = false;
   store.set('ready', bad ? '' : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }));
-  sub(bad ? 'Casi está: revisa lo marcado en rojo.' : 'Listo para el avión (versión 2). Ya funciona sin internet.'); $('#p-sub').classList.toggle('yes', !bad);
+  sub(bad ? 'Casi está: revisa lo marcado en rojo.' : 'Listo para el avión (versión 3). Ya funciona sin internet.'); $('#p-sub').classList.toggle('yes', !bad);
 }
 async function open() {
   const crashed = store.get('loading') === '1';
@@ -149,9 +149,20 @@ async function micOn() {
   if (!ctx || ctx.state === 'closed') { ctx = new (self.AudioContext || self.webkitAudioContext)(); await ctx.audioWorklet.addModule('mic.js'); }
   if (ctx.state !== 'running') await ctx.resume();
   src = ctx.createMediaStreamSource(stream); node = new AudioWorkletNode(ctx, 'mic', { numberOfInputs: 1, numberOfOutputs: 1 });
-  node.port.onmessage = e => { if (state === 'listen' || state === 'hear') feed(ctx.sampleRate, e.data); };
+  node.port.onmessage = e => { if (performance.now() > deaf && (state === 'listen' || state === 'hear')) feed(ctx.sampleRate, e.data); };
   src.connect(node); node.connect(ctx.destination);
   stream.getAudioTracks()[0].onended = () => { if (state === 'listen' || state === 'hear') stop('El micrófono se ha cortado. Toca para seguir.'); };
+}
+// Pitido de «ya puedes hablar». Mientras suena no se escucha, para que no se cuele en la traducción.
+let deaf = 0;
+function pip() {
+  if (!$('#o-pip').checked || !ctx) return;
+  deaf = performance.now() + 330;
+  [[784, 0], [1175, .1]].forEach(([f, at]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + .02 + at; o.frequency.value = f; o.type = 'triangle';
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.9, t + .012); g.gain.exponentialRampToValueAtTime(.001, t + .13);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + .14);
+  });
 }
 function micOff() {
   // En iPhone, con el micrófono abierto la voz suena muy baja: se cierra mientras habla.
@@ -185,7 +196,7 @@ function draw(t) {
 function hero() { for (let i = 0; i < 48; i++) bars[i] = .25 + .6 * Math.abs(Math.sin(i * 1.3) * Math.cos(i * .37)); paint($('#hero-wave'), p => p < .5 ? '#e8ab00' : '#2a5fd0'); bars.fill(0); }
 
 /* ---------- Conversación ---------- */
-const T = { idle: 'Toca y empieza a hablar', listen: 'Escuchando, habla en español o en ruso', hear: 'Escuchando', think: 'Traduciendo', speak: 'Hablando' };
+const T = { idle: 'Toca y empieza a hablar', listen: 'Ya podéis hablar, español o ruso', hear: 'Escuchando', think: 'Traduciendo', speak: 'Hablando' };
 let forced = null, gen = 0;
 function set(s, t) {
   state = s; document.body.classList.toggle('run', s !== 'idle'); if (!raf) raf = requestAnimationFrame(draw); $('#state').textContent = t || (s === 'listen' && forced ? (forced === 'es' ? 'Escuchando español' : 'Escuchando ruso') : T[s]);
@@ -203,11 +214,17 @@ async function listen(g) {
     worker.postMessage({ type: 'reset', force: forced });
     set('listen', 'Abriendo el micrófono'); await micOn();
     if (g !== gen) return micOff();
-    set('listen');
+    set('listen'); pip(); turn();
   } catch (e) {
     if (g !== gen) return;
     stop(e.name === 'NotAllowedError' ? 'Sin permiso de micrófono. Toca el botón y acepta.' : 'No se ha podido abrir el micrófono. Toca para reintentar.');
   }
+}
+// Avisa en pantalla a quien le toca: después de hablar uno, se invita al otro en su idioma.
+function turn() {
+  const l = forced || (turns.length ? (turns.at(-1).lang === 'es' ? 'ru' : 'es') : null);
+  $('#tag-es').textContent = l === 'es' ? 'Ya puedes hablar' : ''; $('#tag-ru').textContent = l === 'ru' ? 'Говорите' : '';
+  for (const x of ['es', 'ru']) $('#tag-' + x).classList.toggle('yes', l === x);
 }
 function stop(t) { gen++; micOff(); if (synth) synth.cancel(); forced = null; set('idle', t); }
 function fit(e, max, min) { let s = max; e.style.fontSize = s + 'px'; while (s > min && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) e.style.fontSize = (s -= 2) + 'px'; }
@@ -217,6 +234,7 @@ addEventListener('resize', fitAll); document.fonts?.ready.then(() => { fitAll();
 function show(t) {
   const o = t.lang === 'es' ? 'ru' : 'es'; put(t.lang, t.src); put(o, t.out);
   $('#tag-es').textContent = t.lang === 'es' ? 'Has dicho' : 'Te dicen'; $('#tag-ru').textContent = t.lang === 'ru' ? 'Вы сказали' : 'Вам говорят';
+  for (const x of ['es', 'ru']) $('#tag-' + x).classList.remove('yes');
   $$('[data-redo]').forEach(b => b.hidden = t.typed || b.dataset.redo === t.lang);
 }
 function log() {
@@ -241,11 +259,11 @@ async function on(m) {
   if (m.type === 'thinking') { micOff(); set('think'); return; }
   if (m.type === 'nothing') { if (state !== 'idle') { if (stream) set('listen'); else listen(gen); } return; }
   if (m.type === 'done') {
-    const t = { lang: m.lang, src: m.src, out: m.out, typed: on.typing }, only1 = on.typing, g = gen; on.typing = false; forced = null;
+    const t = { lang: m.lang, src: m.src, out: m.out, typed: on.typing }, g = gen; on.typing = false; forced = null;
     if (m.id != null) turns[m.id] = t; else turns.push(t);
     lang = m.lang; show(t); set('speak'); micOff(); session('playback'); await speak(m.lang === 'es' ? 'ru' : 'es', t.out);
     if (g !== gen) return;
-    if (only1) set('idle'); else { await new Promise(r => setTimeout(r, 150)); listen(g); }
+    { await new Promise(r => setTimeout(r, 150)); listen(g); }
   }
 }
 $('#b-go').onclick = () => {
@@ -279,7 +297,7 @@ function drawPhr() {
   $('#cats').replaceChildren(...phrases.map(([n], i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === cat); b.onclick = () => { cat = i; drawPhr(); }; return b; }));
   $('#phr').replaceChildren(...(phrases[cat] || [0, []])[1].map(([e, r]) => {
     const li = document.createElement('li'), b = document.createElement('button'), x = document.createElement('b'), y = document.createElement('span'); x.textContent = e; y.textContent = r; y.lang = 'ru'; b.append(x, y); li.append(b);
-    b.onclick = async () => { $('#d-phr').close(); const t = { lang: 'es', src: e, out: r, typed: true }, g = ++gen; turns.push(t); lang = 'es'; show(t); set('speak'); session('playback'); await speak('ru', r); if (g === gen) set('idle', 'Toca el botón para escuchar la respuesta'); };
+    b.onclick = async () => { $('#d-phr').close(); const t = { lang: 'es', src: e, out: r, typed: true }, g = ++gen; turns.push(t); lang = 'es'; show(t); set('speak'); session('playback'); await speak('ru', r); worker.postMessage({ type: 'prev', lang: 'es' }); if (g === gen) listen(g); };
     return li;
   }));
 }
@@ -293,6 +311,7 @@ $('#write').onsubmit = e => {
   $('#w-in').value = ''; $('#sheet').close(); on.typing = true; unlock();
   set('think'); worker.postMessage({ type: 'text', lang: /[а-яё]/i.test(t) ? 'ru' : 'es', text: t });
 };
+$('#o-pip').checked = store.get('pip') !== '0'; $('#o-pip').onchange = e => store.set('pip', e.target.checked ? 1 : 0);
 for (const k of ['pause', 'rate']) { const e = $('#o-' + k), v = store.get(k); if (v && [...e.options].some(o => o.value === v)) e.value = v; e.onchange = () => { store.set(k, e.value); if (k === 'pause' && worker) worker.postMessage({ type: 'pause', ms: +e.value }); }; }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stop('En pausa. Toca para seguir.'); } else if (prep) wake(); });
 put('es', 'Toca el botón rojo y habla. Cuando te calles, se oirá en ruso. Después le toca a la otra persona.', 'hint');
