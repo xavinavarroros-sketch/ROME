@@ -22,11 +22,12 @@
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.500" fill="currentColor"/></symbol>
   <symbol id="i-vol" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 8h14l-3.500-3.500M20 16H6l3.500 3.500"/></symbol>
-  <symbol id="i-rot" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></symbol>
-  <symbol id="i-phr" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5"/></symbol>
+  <symbol id="i-rot" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M20 12a8 8 0 1 1-2.600-5.900M20 3v4.500h-4.500"/></symbol>
+  <symbol id="i-phr" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3.500h14A2.500 2.500 0 0 1 21.500 6v8.500A2.500 2.500 0 0 1 19 17h-7l-5 4.500V17H5a2.500 2.500 0 0 1-2.500-2.500V6A2.500 2.500 0 0 1 5 3.500z"/><path fill="none" stroke="var(--soft)" stroke-width="2" stroke-linecap="round" d="M7.500 8.500h9M7.500 12h5.500"/></symbol>
   <symbol id="i-set" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h9M19 7h1M4 17h1M11 17h9"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></g></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
-  <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 7h14M5 12h14M5 17h9"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></g></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M10 20H4v-6M20 4l-6.500 6.500M4 20l6.500-6.500"/></symbol>
 </svg>
 
 <main id="setup" hidden>
@@ -61,7 +62,7 @@
   <section class="side ru" id="side-ru" lang="ru">
     <header><button class="who" data-force="ru"><svg><use href="#f-ru"/></svg><span>Русский</span></button><span class="tag" id="tag-ru"></span></header>
     <button class="txt" id="t-ru" data-big="ru"></button>
-    <footer><button data-say="ru"><svg><use href="#i-vol"/></svg><span>Повторить</span></button><button data-redo="es" lang="es" hidden><svg><use href="#i-swap"/></svg><span>Era español</span></button></footer>
+    <footer><button data-say="ru"><svg><use href="#i-vol"/></svg><span>Повторить</span></button><button data-redo="es" lang="es" hidden><svg><use href="#i-swap"/></svg><span>Era español</span></button><button class="full" data-big="ru" aria-label="Крупно, на весь экран"><svg><use href="#i-full"/></svg></button></footer>
   </section>
   <nav>
     <canvas id="wave" aria-hidden="true"></canvas>
@@ -75,7 +76,7 @@
   <section class="side es" id="side-es">
     <header><button class="who" data-force="es"><svg><use href="#f-es"/></svg><span>Español</span></button><span class="tag" id="tag-es"></span></header>
     <button class="txt" id="t-es" data-big="es"></button>
-    <footer><button data-say="es"><svg><use href="#i-vol"/></svg><span>Repetir</span></button><button data-redo="ru" hidden><svg><use href="#i-swap"/></svg><span>Era ruso</span></button></footer>
+    <footer><button data-say="es"><svg><use href="#i-vol"/></svg><span>Repetir</span></button><button data-redo="ru" hidden><svg><use href="#i-swap"/></svg><span>Era ruso</span></button><button class="full" data-big="es" aria-label="Ver a pantalla completa"><svg><use href="#i-full"/></svg></button></footer>
   </section>
 </main>
 
@@ -84,11 +85,13 @@
   <div id="cats" role="tablist"></div><ul id="phr"></ul></dialog>
 <dialog id="d-log"><form method="dialog"><h2>Historial</h2><button class="close">Cerrar</button></form>
   <ul id="log"></ul></dialog>
-<dialog id="d-big"><button id="big-x"><span id="big-t"></span></button></dialog>
+<dialog id="d-big"><div id="big-x"><div id="big-t"></div></div><footer><button id="big-say"><svg><use href="#i-vol"/></svg><span></span></button><button id="big-close"></button></footer></dialog>
 <dialog id="sheet">
   <form method="dialog"><h2>Ajustes</h2><button class="close">Cerrar</button></form>
   <h2>Escribir en vez de hablar</h2>
   <form id="write"><input id="w-in" autocomplete="off" enterkeyhint="send" aria-label="Texto para traducir" placeholder="Escribe en español o en ruso"><button class="mid">Traducir</button></form>
+  <h2>Texto</h2>
+  <label class="row">Tamaño en frases largas<select id="o-size"><option value="24" selected>Normal</option><option value="30">Grande</option><option value="38">Muy grande</option></select></label>
   <h2>Voz</h2>
   <label class="row">Espera antes de traducir<select id="o-pause"><option value="600">Corta</option><option value="900" selected>Normal</option><option value="1500">Larga</option></select></label>
   <label class="row">Velocidad de la voz<select id="o-rate"><option value="0.8">Lenta</option><option value="0.95" selected>Normal</option><option value="1.1">Rápida</option></select></label>
@@ -97,7 +100,7 @@
   <p class="mut" id="voices"></p>
   <h2>Avión</h2>
   <div class="row"><span id="fly"></span><button class="mid" id="b-again">Comprobar otra vez</button></div>
-  <p class="mut">Reconocimiento: NVIDIA NeMo (CC BY 4.0), Vosk/k2 (Apache 2.0) y Silero. Traducción: modelos de Mozilla Firefox. Todo se ejecuta en el teléfono. <b>Versión 3</b></p>
+  <p class="mut">Reconocimiento: NVIDIA NeMo (CC BY 4.0), Vosk/k2 (Apache 2.0) y Silero. Traducción: modelos de Mozilla Firefox. Todo se ejecuta en el teléfono. <b>Versión 4</b></p>
 </dialog>
 <script src="files.js"></script>
 <script src="app.js"></script>

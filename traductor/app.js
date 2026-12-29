@@ -85,7 +85,7 @@ async function prepare() {
   }
   prep = false; $('#p-bar').hidden = true; $('#s-done').hidden = false;
   store.set('ready', bad ? '' : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }));
-  sub(bad ? 'Casi está: revisa lo marcado en rojo.' : 'Listo para el avión (versión 3). Ya funciona sin internet.'); $('#p-sub').classList.toggle('yes', !bad);
+  sub(bad ? 'Casi está: revisa lo marcado en rojo.' : 'Listo para el avión (versión 4). Ya funciona sin internet.'); $('#p-sub').classList.toggle('yes', !bad);
 }
 async function open() {
   const crashed = store.get('loading') === '1';
@@ -138,6 +138,17 @@ function speak(l, text) {
     u.onend = () => end(true); u.onerror = () => end(false); speak.u = u; synth.speak(u);
   });
 }
+// Lee frase a frase y marca en pantalla la que está sonando.
+const parts = t => t.split(/(?<=[.?!…])\s+/).filter(Boolean);
+async function read(l, text) {
+  const id = read.id = (read.id || 0) + 1, P = parts(text), box = () => [$('#t-' + l), $('#d-big').open && $('#big-t').lang === l ? $('#big-t') : null].filter(e => e && e.textContent.replace(/\s/g, '') === text.replace(/\s/g, ''));
+  for (let k = 0; k < P.length && id === read.id; k++) {
+    if (P.length > 1) for (const e of box()) { e.classList.add('say'); e.querySelectorAll('i').forEach((x, n) => x.classList.toggle('cur', n === k)); const c = e.querySelector('.cur'), s = e.id === 'big-t' ? $('#big-x') : e; if (c) { const a = c.getBoundingClientRect(), b = s.getBoundingClientRect(), up = l === 'ru' && s === e && document.body.classList.contains('flip') ? -1 : 1; s.scrollBy({ top: up * (a.top + a.height / 2 - b.top - b.height / 2), behavior: calm ? 'auto' : 'smooth' }); } }
+    await speak(l, P[k]);
+  }
+  if (id === read.id) $$('.say').forEach(e => e.classList.remove('say'));
+}
+const hush = () => { read.id = (read.id || 0) + 1; if (synth) synth.cancel(); $$('.say').forEach(e => e.classList.remove('say')); };
 const unlock = () => { if (synth) { synth.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } }; // Safari solo deja hablar después de un toque
 const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} };
 
@@ -196,11 +207,11 @@ function draw(t) {
 function hero() { for (let i = 0; i < 48; i++) bars[i] = .25 + .6 * Math.abs(Math.sin(i * 1.3) * Math.cos(i * .37)); paint($('#hero-wave'), p => p < .5 ? '#e8ab00' : '#2a5fd0'); bars.fill(0); }
 
 /* ---------- Conversación ---------- */
-const T = { idle: 'Toca y empieza a hablar', listen: 'Ya podéis hablar, español o ruso', hear: 'Escuchando', think: 'Traduciendo', speak: 'Hablando' };
+const T = { idle: 'Toca y empieza a hablar', listen: 'Ya podéis hablar, español o ruso', hear: 'Escuchando. Toca al acabar', think: 'Traduciendo', speak: 'Hablando' };
 let forced = null, gen = 0;
 function set(s, t) {
   state = s; document.body.classList.toggle('run', s !== 'idle'); if (!raf) raf = requestAnimationFrame(draw); $('#state').textContent = t || (s === 'listen' && forced ? (forced === 'es' ? 'Escuchando español' : 'Escuchando ruso') : T[s]);
-  const run = s !== 'idle'; $('#go-ico').setAttribute('href', run ? '#i-stop' : '#i-mic'); $('#b-go').setAttribute('aria-label', run ? 'Parar' : 'Empezar a traducir');
+  const run = s !== 'idle'; $('#go-ico').setAttribute('href', s === 'hear' ? '#i-ok' : run ? '#i-stop' : '#i-mic'); $('#b-go').setAttribute('aria-label', s === 'hear' ? 'He acabado, traducir' : run ? 'Parar' : 'Empezar a traducir');
   for (const l of ['es', 'ru']) $('#side-' + l).classList.toggle('on', (s === 'listen' || s === 'hear') && forced === l);
 }
 async function go() {
@@ -226,21 +237,28 @@ function turn() {
   $('#tag-es').textContent = l === 'es' ? 'Ya puedes hablar' : ''; $('#tag-ru').textContent = l === 'ru' ? 'Говорите' : '';
   for (const x of ['es', 'ru']) $('#tag-' + x).classList.toggle('yes', l === x);
 }
-function stop(t) { gen++; micOff(); if (synth) synth.cancel(); forced = null; set('idle', t); }
+function stop(t) { gen++; micOff(); hush(); forced = null; set('idle', t); }
 function fit(e, max, min) { let s = max; e.style.fontSize = s + 'px'; while (s > min && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) e.style.fontSize = (s -= 2) + 'px'; }
-const fitAll = () => { for (const l of ['es', 'ru']) { const e = $('#t-' + l); fit(e, e.classList.contains('hint') ? 21 : 46, 18); } if (!raf) raf = requestAnimationFrame(draw); };
-function put(l, text, cls = 'new') { const e = $('#t-' + l), s = document.createElement('span'); s.textContent = text; e.replaceChildren(s); e.className = 'txt ' + cls; fit(e, cls === 'hint' ? 21 : 46, 18); }
+const fitAll = () => { for (const l of ['es', 'ru']) { const e = $('#t-' + l); fit(e, e.classList.contains('hint') ? 21 : 46, low(e)); } if (!raf) raf = requestAnimationFrame(draw); };
+const LONG = 95, low = e => e.classList.contains('hint') ? 17 : e.classList.contains('long') ? +$('#o-size').value : 24;
+const lines = (e, text) => e.replaceChildren(...parts(text).flatMap((p, k) => { const i = document.createElement('i'); i.textContent = p; return k ? [' ', i] : [i]; }));
+function put(l, text, cls = 'new') {
+  const e = $('#t-' + l), s = document.createElement('span'); lines(s, text); e.replaceChildren(s); e.className = 'txt ' + cls + (text.length > LONG && cls !== 'hint' ? ' long' : '');
+  fit(e, cls === 'hint' ? 21 : 46, low(e)); e.scrollTop = cls === 'live' ? e.scrollHeight : 0; // mientras se habla se ve siempre lo último
+}
+// En lo largo, el lado que hay que leer ocupa más pantalla.
+const focus = (l, n) => { $('#talk').dataset.focus = n > LONG ? l : ''; };
 addEventListener('resize', fitAll); document.fonts?.ready.then(() => { fitAll(); if (!$('#setup').hidden) hero(); });
 function show(t) {
-  const o = t.lang === 'es' ? 'ru' : 'es'; put(t.lang, t.src); put(o, t.out);
+  const o = t.lang === 'es' ? 'ru' : 'es'; document.body.classList.remove('empty'); focus(o, t.out.length); put(t.lang, t.src); put(o, t.out);
   $('#tag-es').textContent = t.lang === 'es' ? 'Has dicho' : 'Te dicen'; $('#tag-ru').textContent = t.lang === 'ru' ? 'Вы сказали' : 'Вам говорят';
   for (const x of ['es', 'ru']) $('#tag-' + x).classList.remove('yes');
   $$('[data-redo]').forEach(b => b.hidden = t.typed || b.dataset.redo === t.lang);
 }
 function log() {
   $('#log').replaceChildren(...(turns.length ? turns.map(t => {
-    const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
-    li.innerHTML = `<svg><use href="#f-${t.lang}"/></svg>`; b.textContent = t.src; s.textContent = t.out; li.append(b, s); return li;
+    const li = document.createElement('li'), w = document.createElement('button'), b = document.createElement('b'), s = document.createElement('span');
+    w.onclick = () => big(t.lang === 'es' ? 'ru' : 'es', t.out); w.innerHTML = `<svg><use href="#f-${t.lang}"/></svg>`; b.textContent = t.src; s.textContent = t.out; w.append(b, s); li.append(w); return li;
   }) : [Object.assign(document.createElement('p'), { className: 'mut', textContent: 'Aquí sale lo que vais diciendo, hasta que cierres la app.' })]));
 }
 async function on(m) {
@@ -255,13 +273,15 @@ async function on(m) {
   }
   if (state === 'idle' && !on.typing) return;
   if (m.type === 'speech') { set('hear'); return; }
-  if (m.type === 'partial') { put(m.lang, m.text, 'live'); put(m.lang === 'es' ? 'ru' : 'es', ''); return; }
+  if (m.type === 'start') { on.out = []; focus(m.lang === 'es' ? 'ru' : 'es', m.src.length); put(m.lang, m.src); put(m.lang === 'es' ? 'ru' : 'es', ''); on.to = m.lang === 'es' ? 'ru' : 'es'; return; }
+  if (m.type === 'part') { on.out.push(m.out); put(on.to, on.out.join(' '), 'live'); return; }
+  if (m.type === 'partial') { focus(m.lang, m.text.length); put(m.lang, m.text, 'live'); put(m.lang === 'es' ? 'ru' : 'es', ''); return; }
   if (m.type === 'thinking') { micOff(); set('think'); return; }
   if (m.type === 'nothing') { if (state !== 'idle') { if (stream) set('listen'); else listen(gen); } return; }
   if (m.type === 'done') {
     const t = { lang: m.lang, src: m.src, out: m.out, typed: on.typing }, g = gen; on.typing = false; forced = null;
     if (m.id != null) turns[m.id] = t; else turns.push(t);
-    lang = m.lang; show(t); set('speak'); micOff(); session('playback'); await speak(m.lang === 'es' ? 'ru' : 'es', t.out);
+    lang = m.lang; show(t); set('speak'); micOff(); session('playback'); await read(m.lang === 'es' ? 'ru' : 'es', t.out);
     if (g !== gen) return;
     { await new Promise(r => setTimeout(r, 150)); listen(g); }
   }
@@ -275,16 +295,16 @@ $$('[data-force]').forEach(b => b.onclick = () => {
   if (state === 'think' || !worker) return;
   forced = forced === b.dataset.force ? null : b.dataset.force;
   if (state === 'listen' || state === 'hear') { worker.postMessage({ type: 'force', lang: forced }); if (state === 'listen') set('listen'); }
-  else { if (synth) synth.cancel(); go(); }
+  else { hush(); go(); }
 });
 $$('[data-say]').forEach(b => b.onclick = async () => {
-  const l = b.dataset.say, t = turns.at(-1); if (!t || state === 'think') return;
+  hush(); const l = b.dataset.say, t = turns.at(-1); if (!t || state === 'think') return;
   const was = state !== 'idle', g = ++gen; micOff(); lang = l === 'ru' ? 'es' : 'ru'; set('speak'); session('playback');
-  await speak(l, t.lang === l ? t.src : t.out); if (g !== gen) return; if (was) listen(g); else set('idle');
+  await read(l, t.lang === l ? t.src : t.out); if (g !== gen) return; if (was) listen(g); else set('idle');
 });
 $$('[data-redo]').forEach(b => b.onclick = () => {
   if (!turns.length || state === 'think') return;
-  gen++; micOff(); if (synth) synth.cancel(); set('think'); worker.postMessage({ type: 'redo', lang: b.dataset.redo, id: turns.length - 1 });
+  gen++; micOff(); hush(); set('think'); worker.postMessage({ type: 'redo', lang: b.dataset.redo, id: turns.length - 1 });
 });
 $$('[data-test]').forEach(b => b.onclick = () => { session('playback'); loadVoices(); speak(b.dataset.test, b.dataset.test === 'es' ? 'Hola, así sueno en español.' : 'Здравствуйте, так я говорю по-русски.'); });
 const flip = f => { document.body.classList.toggle('flip', f); $('#b-rot').setAttribute('aria-pressed', f); store.set('flip', f ? 1 : 0); };
@@ -297,23 +317,34 @@ function drawPhr() {
   $('#cats').replaceChildren(...phrases.map(([n], i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === cat); b.onclick = () => { cat = i; drawPhr(); }; return b; }));
   $('#phr').replaceChildren(...(phrases[cat] || [0, []])[1].map(([e, r]) => {
     const li = document.createElement('li'), b = document.createElement('button'), x = document.createElement('b'), y = document.createElement('span'); x.textContent = e; y.textContent = r; y.lang = 'ru'; b.append(x, y); li.append(b);
-    b.onclick = async () => { $('#d-phr').close(); const t = { lang: 'es', src: e, out: r, typed: true }, g = ++gen; turns.push(t); lang = 'es'; show(t); set('speak'); session('playback'); await speak('ru', r); worker.postMessage({ type: 'prev', lang: 'es' }); if (g === gen) listen(g); };
+    b.onclick = async () => { $('#d-phr').close(); const t = { lang: 'es', src: e, out: r, typed: true }, g = ++gen; turns.push(t); lang = 'es'; show(t); set('speak'); session('playback'); await read('ru', r); worker.postMessage({ type: 'prev', lang: 'es' }); if (g === gen) listen(g); };
     return li;
   }));
 }
 $('#b-phr').onclick = sheet('#d-phr', drawPhr);
 $('#b-again').onclick = () => { $('#sheet').close(); $('#talk').hidden = true; prepare(); };
 // Tocar el texto lo pone a pantalla completa, para enseñárselo a alguien en un sitio con ruido.
-$$('[data-big]').forEach(b => b.onclick = () => { if (!turns.length || b.classList.contains('live') || !b.textContent) return; const d = $('#d-big'); d.className = b.dataset.big; $('#big-t').textContent = b.textContent; $('#big-t').lang = b.dataset.big; d.showModal(); fit($('#big-x'), 92, 24); });
-$('#big-x').onclick = () => $('#d-big').close();
+$$('[data-big]').forEach(b => b.onclick = () => { const l = b.dataset.big, t = turns.at(-1); if (!t || $('#t-' + l).classList.contains('live')) return; big(l, t.lang === l ? t.src : t.out); });
+function big(l, text) {
+  const d = $('#d-big'); d.className = l; lines($('#big-t'), text); $('#big-t').lang = l; $('#big-x').className = text.length > LONG ? 'long' : '';
+  $('#big-say span').textContent = l === 'ru' ? 'Повторить' : 'Repetir'; $('#big-close').textContent = l === 'ru' ? 'Закрыть' : 'Cerrar';
+  if (!d.open) d.showModal(); fit($('#big-x'), 92, Math.max(32, +$('#o-size').value)); $('#big-x').scrollTop = 0;
+}
+$('#big-close').onclick = () => $('#d-big').close();
+$('#big-say').onclick = async () => {
+  if (state === 'think') return;
+  const was = state !== 'idle', g = ++gen, l = $('#big-t').lang; hush(); micOff(); lang = l === 'ru' ? 'es' : 'ru'; set('speak'); session('playback');
+  await read(l, $('#big-t').textContent); if (g !== gen) return; if (was) listen(g); else set('idle');
+};
 $('#write').onsubmit = e => {
   e.preventDefault(); const t = $('#w-in').value.trim(); if (!t || !worker) return;
   $('#w-in').value = ''; $('#sheet').close(); on.typing = true; unlock();
   set('think'); worker.postMessage({ type: 'text', lang: /[а-яё]/i.test(t) ? 'ru' : 'es', text: t });
 };
 $('#o-pip').checked = store.get('pip') !== '0'; $('#o-pip').onchange = e => store.set('pip', e.target.checked ? 1 : 0);
-for (const k of ['pause', 'rate']) { const e = $('#o-' + k), v = store.get(k); if (v && [...e.options].some(o => o.value === v)) e.value = v; e.onchange = () => { store.set(k, e.value); if (k === 'pause' && worker) worker.postMessage({ type: 'pause', ms: +e.value }); }; }
+for (const k of ['pause', 'rate', 'size']) { const e = $('#o-' + k), v = store.get(k); if (v && [...e.options].some(o => o.value === v)) e.value = v; e.onchange = () => { store.set(k, e.value); if (k === 'pause' && worker) worker.postMessage({ type: 'pause', ms: +e.value }); if (k === 'size') fitAll(); }; }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stop('En pausa. Toca para seguir.'); } else if (prep) wake(); });
+document.body.classList.add('empty');
 put('es', 'Toca el botón rojo y habla. Cuando te calles, se oirá en ruso. Después le toca a la otra persona.', 'hint');
 put('ru', 'Говорите по-русски. Когда вы замолчите, перевод прозвучит по-испански.', 'hint');
 flip(store.get('flip') === '1'); log(); boot();

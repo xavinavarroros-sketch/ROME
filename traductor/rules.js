@@ -124,17 +124,30 @@
     }
     return best;
   }
+  // El modelo pierde el hilo con frases muy largas: se parten por una coma o un enlace cerca del centro.
+  function pieces(p) {
+    const w = p.split(' '); if (w.length <= 24) return [p];
+    let best = 0, min = Infinity;
+    for (let i = 6; i < w.length - 5; i++) {
+      const link = /^(?:pero|porque|así|aunque|entonces|luego|después|además|y|но|потому|поэтому|а|и|потом|если|затем)$/i.test(w[i]), comma = /,$/.test(w[i - 1]);
+      if (!link && !comma) continue;
+      const d = Math.abs(i - w.length / 2) - (link && comma ? 5 : comma ? 2 : 0); if (d < min) { min = d; best = i; }
+    }
+    if (!best) return [p];
+    const a = w.slice(0, best).join(' ').replace(/,$/, ''), b = w.slice(best).join(' '), q = /\?$/.test(p);
+    return [...pieces(a.replace(/^¿/, '') + '.'), ...pieces((q ? '¿'.repeat(+/^¿/.test(p)) : '') + cap(b))];
+  }
   // Traduce frase a frase: lo que está en la lista de frases revisadas sale de ahí; el resto, del modelo.
-  async function translate(from, text, mt) {
-    const to = from === 'es' ? 'ru' : 'es', t = (from === 'es' ? es : ru)(text), whole = find(from, t);
-    if (whole) return { src: t, out: cap(/[.?!]$/.test(whole) ? whole : whole + '.'), book: true };
-    const out = [];
-    for (const p of t.split(/(?<=[.?!])\s+/)) {
+  async function translate(from, text, mt, onStart = () => {}, onPart = () => {}) {
+    const to = from === 'es' ? 'ru' : 'es', t = (from === 'es' ? es : ru)(text), whole = find(from, t); onStart(t);
+    if (whole) { const o = cap(/[.?!]$/.test(whole) ? whole : whole + '.'); onPart(o); return { src: t, out: o, book: true }; }
+    const out = { a: [], push(x) { this.a.push(x); onPart(x); } };
+    for (const p of t.split(/(?<=[.?!])\s+/).flatMap(pieces)) {
       const k = find(from, p);
       if (k) { out.push(cap(/[.?!]$/.test(k) ? k : k + '.')); continue; }
       out.push(post(to, await mt('en-' + to, en(await mt(from + '-en', pre[from](p)))), p));
     }
-    return { src: t, out: out.join(' ') };
+    return { src: t, out: out.a.join(' ') };
   }
   g.Rules = { es, ru, translate, setBook, norm, polite, digits };
 })(typeof self !== 'undefined' ? self : globalThis);

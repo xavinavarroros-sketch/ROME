@@ -117,11 +117,21 @@
     }
     return { text: tidy(out), conf: score / n, voiced };
   }
+  // Silencios de más de 0,4 s, medidos en el propio audio (en fotogramas de 40 ms).
+  function silences(a) {
+    const E = [], out = []; let n = 0;
+    for (let i = 0; i + 320 <= a.length; i += 320) { let e = 0; for (let j = 0; j < 320; j++) e += a[i + j] ** 2; E.push(Math.sqrt(e / 320)); }
+    const th = [...E].sort((x, y) => x - y)[E.length * .9 | 0] * .08;
+    E.forEach((e, i) => { if (e < th) n++; else { if (n >= 19) out.push((i - n) / 2 + 2); n = 0; } });
+    return out;
+  }
+  const LINK = /(?:^|[▁.])(?:и|а|но|в|во|на|с|со|к|ко|по|у|о|об|от|до|из|за|для|без|или|что|как|если|когда|чтобы|потому|это|не|мой|моя|ваш|ваша|эээ?|ну)$/;
   async function russian(ort, m, audio) {
+    const quiet = silences(audio);
     const { F, T } = fbank(audio), I = (a, d) => new ort.Tensor('int64', BigInt64Array.from(a.map(BigInt)), d);
     const e = await m.enc.run({ x: new ort.Tensor('float32', F, [1, T, NMEL]), x_lens: I([T], [1]) });
     const [, n, D] = e.encoder_out.dims, E = e.encoder_out.data;
-    let c = [-1, 0], dec = (await m.dec.run({ y: I(c, [1, 2]) })).decoder_out, score = 0, voiced = 0, out = '', last = -1;
+    let c = [-1, 0], dec = (await m.dec.run({ y: I(c, [1, 2]) })).decoder_out, score = 0, voiced = 0, out = '', words = 0;
     for (let t = 0; t < n; t++) {
       const L = (await m.join.run({ encoder_out: new ort.Tensor('float32', E.slice(t * D, t * D + D), [1, D]), decoder_out: dec })).logit.data;
       let b = 0, z = 0; for (let k = 1; k < L.length; k++) if (L[k] > L[b]) b = k;
@@ -130,8 +140,11 @@
       if (b !== 0) {
         // Este modelo no pone puntuación: una pausa larga entre palabras cuenta como fin de frase.
         const tk = m.tokens[b];
-        if (last >= 0 && tk[0] === '▁' && t - last > m.pause) out += '.';
-        out += tk; last = t; voiced++;
+        if (tk[0] === '▁') {
+          let gap = false; while (quiet.length && t >= quiet[0]) { quiet.shift(); gap = true; }
+          if (gap && words > 2 && !LINK.test(out)) { out += '.'; words = 0; } words++;
+        }
+        out += tk; voiced++;
         c = [c[1], b]; dec = (await m.dec.run({ y: I(c, [1, 2]) })).decoder_out;
       }
     }
