@@ -85,7 +85,7 @@ async function prepare() {
   }
   prep = false; $('#p-bar').hidden = true; $('#s-done').hidden = false;
   store.set('ready', bad ? '' : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }));
-  sub(bad ? 'Casi está: revisa lo marcado en rojo.' : 'Listo para el avión. Ya funciona sin internet.'); $('#p-sub').classList.toggle('yes', !bad);
+  sub(bad ? 'Casi está: revisa lo marcado en rojo.' : 'Listo para el avión (versión 2). Ya funciona sin internet.'); $('#p-sub').classList.toggle('yes', !bad);
 }
 async function open() {
   const crashed = store.get('loading') === '1';

@@ -13,6 +13,7 @@
     s = s.replace(rx('eh+|ehm+|em+|mm+|hm+|um+|o sea|en plan|digamos|y tal|o algo así|ya sabes'), ' ').replace(/[,.]?\s*¿(?:sabes|no|vale|eh)\s*\?/giu, '. ');
     s = clean(s).replace(/^(?:(?:bueno|pues|a ver|mira|vale|entonces)[\s,.]+)+(?=(?:\S+\s+){2})/iu, '');
     s = clean(dedup(s)) || full;
+    s = s.replace(/^([^¿?.!]{9,}?)[,\s]+(?=¿)/u, '$1. ').replace(/([^.?!¿\s])[,\s]+(?=¿)/gu, (m, a, i) => i > 9 ? a + '. ' : m);
     return s.split(/(?<=[.?!])\s+/).map(p => {
       if (/[.!]$/.test(p)) p = p.slice(0, -1);
       const q = p.replace(/[¿?]/g, '').trim();
@@ -22,14 +23,15 @@
     }).filter(Boolean).join(' ');
   }
 
-  const RUQ = new RegExp('^(?:(?:здравствуйте|извините|простите|скажите|скажите пожалуйста|а|и|привет|пожалуйста)[ ,]+)*(?:что|кто|где|куда|откуда|когда|почему|зачем|сколько|как вас|как тебя|как дела|как вы|как давно|как долго|как пройти|как это|как доехать|какой|какая|какое|какие|какую|чей|можно|хотите|будете|желаете|можете|не хотите|есть ли|вам (?:нужен|нужна|нужно|нужны|нравится|помочь|с|чай|кофе)|вы (?:надолго|впервые|уже|говорите|понимаете|хотите|будете|из|один|одна|первый|здесь|готовы|знаете)|у вас есть|ты (?:говоришь|хочешь|понимаешь|из|знаешь)|тебе (?:нравится|нужен|нужна|нужно))' + E, 'iu');
+  const RUQ = new RegExp('^(?:(?:здравствуйте|извините|простите|скажите|скажите пожалуйста|а|и|привет|пожалуйста)[ ,]+)*(?:что|кто|где|на сколько|во сколько|до скольки|цель ваш|вам на как|вам \\p{L}+ть$|вы (?:женаты|замужем|откуда|были|приехали)|у вас нет мелочи|картой или|наличными или|куда|откуда|когда|почему|зачем|сколько|как вас|как тебя|как дела|как вы|как давно|как долго|как пройти|как это|как доехать|какой|какая|какое|какие|какую|чей|можно|хотите|будете|желаете|можете|не хотите|есть ли|вам (?:нужен|нужна|нужны|нравится|помочь|с|чай|кофе)|вы (?:надолго|впервые|уже|говорите|понимаете|хотите|будете|из|один|одна|первый|здесь|готовы|знаете)|у вас есть|ты (?:говоришь|хочешь|понимаешь|из|знаешь)|тебе (?:нравится|нужен|нужна|нужно))' + E, 'iu');
   function ru(s) {
     s = clean(s); const full = s;
     s = s.replace(rx('э+|эм+|мм+|хм+|ну|как бы|типа|короче|в общем|это самое'), ' ');
     s = clean(dedup(s)) || full;
     // Sin puntuación del reconocedor: se separa el saludo y cada pregunta que empieza a mitad de frase.
     s = s.replace(/^(здравствуйте|добрый день|добрый вечер|доброе утро|привет|извините|простите|спасибо|нет|да)\s+(?=\S+\s+\S)(?!большое|вам|конечно|пожалуйста)/iu, '$1. ')
-      .replace(/(\S\s+\S+)\s+(?=(?:вам нравится|вам нужен|как давно|сколько вам|как вас зовут|карты мы|у вас есть)(?!\p{L}))/giu, '$1. ');
+      .replace(/(\S\s+\S+)\s+(?=(?:вам нравится|вам нужен|как давно|сколько вам|как вас зовут|карты мы|картой или наличными|наличными или картой|вам нужно|меня зовут|я сейчас|повторите|хорошей поездки|хорошего дня)(?!\p{L}))/giu, '$1. ')
+      .replace(/([^\s,.?!]{3,})\s+(?=(?:надо|лучше|потом|но|только|потому что|если|когда|чтобы)\s)/giu, (m, a, i, all) => all.slice(0, i).trim() || !/^(?:а|и|не|это|мне|вам|нам|тебе|очень|что|есть)$/i.test(a) ? a + ', ' : m);
     return s.split(/(?<=[.?!])\s+/).map(p => {
       const q = p.replace(/[.?!]+$/, '').trim().replace(/(москв|росси|испани|петербург|казан|сочи)(?=\p{L}*)/giu, m => cap(m.toLowerCase()));
       return q && cap(q) + (/\?$/.test(p) || RUQ.test(q) || rx('ли').test(q) ? '?' : '.');
@@ -73,10 +75,12 @@
   }
   // Palabras que el traductor lee mal en un viaje: se cambian por otras que entiende bien.
   const pre = {
-    es: s => s.replace(rx('datáfono'), 'terminal de tarjetas'),
-    ru: s => digits(s.replace(rx('полторы тысячи'), 'тысяча пятьсот')).replace(rx('с вас'), 'это стоит').replace(rx('чек'), 'кассовый чек').replace(/(\p{L}+?)(ого|его) пути/giu, (m, a, b) => a + (b === 'ого' ? 'ой' : 'ей') + ' платформы').replace(rx('карт[ау] не (?:проходит|работает)'), 'банковская карта не работает').replace(/не принимаем\s+только/giu, 'не принимаем. Только').replace(rx('наличка'), 'наличные').replace(rx('загран|загранник'), 'паспорт')
+    es: s => s.replace(rx('datáfono'), 'terminal de tarjetas').replace(rx('(?:póngame|ponme|me pones?|me da|deme|dame)'), m => /¿/.test(s) ? m : 'quiero')
+      .replace(rx('me (?:lleva|puede llevar|llevas)(?= al?(?!\\p{L}))'), m => /¿/.test(s) ? m : 'lléveme').replace(rx('quería'), 'quiero').replace(/^Quería/, 'Quiero').replace(rx('cajero(?! automático)'), 'cajero automático').replace(rx('(?:un )?enchufe'), 'una toma de corriente').replace(rx('tengo fiebre'), 'tengo la temperatura alta')
+      .replace(rx('lleva(?=(?: \\p{L}+)? (?:carne|cerdo|pescado|leche|huevo|gluten|alcohol|azúcar|cebolla|marisco|picante))'), 'contiene').replace(rx('(?:vengo|he venido) (?:por|de) turismo'), 'soy turista').replace(rx('típic[oa] rus[oa]'), 'de la cocina rusa').replace(rx('coger'), 'tomar').replace(rx('no me funciona(n)? (el|la) (\\p{L}+)'), (m, n, a, w) => 'mi ' + w + ' no funciona').replace(rx('móvil'), 'teléfono'),
+    ru: s => digits(s.replace(rx('полторы тысячи'), 'тысяча пятьсот')).replace(rx('с вас'), 'это стоит').replace(rx('чек'), 'кассовый чек').replace(/(\p{L}+?)(ого|его) пути/giu, (m, a, b) => a + (b === 'ого' ? 'ой' : 'ей') + ' платформы').replace(rx('карт[ау] не (?:проходит|работает)'), 'банковская карта не работает').replace(/не принимаем\s+только/giu, 'не принимаем. Только').replace(rx('номер на'), 'номер в гостинице на').replace(rx('пересадка на'), 'сделайте пересадку на').replace(rx('мелочи'), 'мелких денег').replace(rx('свободных столиков нет'), 'все столы заняты').replace(rx('нет свободных столиков'), 'все столы заняты').replace(rx('подъедет'), 'приедет').replace(rx('есть температура|температура есть'), 'высокая температура').replace(rx('наличка'), 'наличные').replace(rx('загран|загранник'), 'паспорт')
   };
-  const en = s => s.replace(/\b(?:gas-free|ungassed|non-?gas(?:eous)?|gasless|uncarbonated|non-carbonated) water\b/gi, 'ungassed water').replace(/ungassed water bottle/gi, 'bottle of ungassed water').replace(/\b(the|your|my) bill\b/gi, '$1 restaurant bill').replace(/\b(morning|evening|night)s\b/gi, 'in the $1').replace(/\bbathroom\b/gi, 'toilet').replace(/\bcash(?:ier'?s?)? (?:check|cheque)\b/gi, 'receipt').replace(/\bcan you talk\b/gi, 'can you speak');
+  const en = s => s.replace(/\b(have|had) (?:a|the) reservation\b/gi, '$1 booked a room').replace(/\breservation\b/gi, 'booking').replace(/\b(?:gas-free|ungassed|non-?gas(?:eous)?|gasless|uncarbonated|non-carbonated) water\b/gi, 'ungassed water').replace(/ungassed water bottle/gi, 'bottle of ungassed water').replace(/\bI (?:want|would like|need) the bill(?: please)?/gi, 'Bring the bill, please').replace(/\bbathroom\b/gi, 'toilet').replace(/\bcash(?:ier'?s?)? (?:check|cheque)\b/gi, 'receipt').replace(/\bcan you talk\b/gi, 'can you speak');
 
   const verbs = { хочешь: 'хотите', дашь: 'дадите', ешь: 'едите', отведи: 'отвезите', покажи: 'покажите', скажи: 'скажите', дай: 'дайте', помоги: 'помогите', подожди: 'подождите', возьми: 'возьмите', смотри: 'смотрите', посмотри: 'посмотрите', слушай: 'послушайте', послушай: 'послушайте', говори: 'говорите', повтори: 'повторите', напиши: 'напишите', вызови: 'вызовите', позвони: 'позвоните', принеси: 'принесите', иди: 'идите', извини: 'извините', прости: 'простите', отвези: 'отвезите', привези: 'привезите', поставь: 'поставьте', остановись: 'остановитесь', останови: 'остановите', открой: 'откройте', закрой: 'закройте', садись: 'садитесь', привет: 'здравствуйте', сделай: 'сделайте', расскажи: 'расскажите', объясни: 'объясните', дорогой: 'дорогой', твой: 'ваш', твоя: 'ваша', твоё: 'ваше', твое: 'ваше', твои: 'ваши', твоего: 'вашего', твоей: 'вашей', твою: 'вашу', твоих: 'ваших', твоим: 'вашим', твоём: 'вашем', тебя: 'вас', тебе: 'вам', тобой: 'вами', ты: 'вы' };
   const like = (a, b) => a[0] !== a[0].toLowerCase() ? cap(b) : b;
@@ -97,7 +101,7 @@
   };
   function post(to, s, src) {
     s = tail(s, src);
-    if (to === 'ru') return cap(polite(s));
+    if (to === 'ru') return cap(polite(s.replace(/законопроект(?!\p{L}{3})/giu, m => like(m, 'счёт'))));
     s = s.replace(/\binodoro\b/gi, 'baño');
     if (/\?/.test(s) && !/¿/.test(s)) s = s.replace(/([^.?!]*)\?/, (_, a) => a.replace(/^(\s*)/, '$1¿') + '?');
     else if (/^¿/.test(s) && !/\?/.test(s)) s = /\?$/.test(src) ? s + '?' : s.slice(1);
@@ -108,13 +112,25 @@
   function setBook(pairs) {
     for (const [e, r] of pairs) { const a = norm(e), b = norm(r); if (!book.es.has(a)) book.es.set(a, r); if (!book.ru.has(b)) book.ru.set(b, e); }
   }
+  // Tolera un fallo pequeño del reconocedor, pero nunca cambia una negación, un número ni una palabra corta.
+  const near = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q.push(Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1]))); p = q; } return p[b.length]; };
+  function find(from, text) {
+    const k = norm(text), hit = book[from].get(k); if (hit || k.length < 14) return hit;
+    const w = k.split(' '); let best, min = 3;
+    for (const [c, out] of book[from]) {
+      if (Math.abs(c.length - k.length) > 2) continue;
+      const v = c.split(' '); if (v.length !== w.length || !v.every((x, i) => x === w[i] || (x.length > 4 && w[i].length > 4 && x.slice(0, 3) === w[i].slice(0, 3)))) continue;
+      const d = near(k, c); if (d < min) { min = d; best = out; }
+    }
+    return best;
+  }
   // Traduce frase a frase: lo que está en la lista de frases revisadas sale de ahí; el resto, del modelo.
   async function translate(from, text, mt) {
-    const to = from === 'es' ? 'ru' : 'es', t = (from === 'es' ? es : ru)(text), whole = book[from].get(norm(t));
+    const to = from === 'es' ? 'ru' : 'es', t = (from === 'es' ? es : ru)(text), whole = find(from, t);
     if (whole) return { src: t, out: cap(/[.?!]$/.test(whole) ? whole : whole + '.'), book: true };
     const out = [];
     for (const p of t.split(/(?<=[.?!])\s+/)) {
-      const k = book[from].get(norm(p));
+      const k = find(from, p);
       if (k) { out.push(cap(/[.?!]$/.test(k) ? k : k + '.')); continue; }
       out.push(post(to, await mt('en-' + to, en(await mt(from + '-en', pre[from](p)))), p));
     }
