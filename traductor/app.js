@@ -4,10 +4,10 @@ const CACHE = 'tr-modelos-1', FILES = self.FILES, TOTAL = FILES.reduce((a, f) =>
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
 const store = { get: k => { try { return localStorage.getItem('tr-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('tr-' + k, v); } catch {} } };
-let worker, state = 'idle', lock = null, turns = [], book;
+let worker, state = 'idle', lock = null, turns = [], book, phrases = [];
 
 /* ---------- Instalar y descargar ---------- */
-const only = id => { $('#setup').hidden = !id; for (const s of ['s-install', 's-get', 's-prog']) $('#' + s).hidden = s !== id; };
+const only = id => { $('#setup').hidden = !id; for (const s of ['s-install', 's-get', 's-prog', 's-done']) $('#' + s).hidden = s !== id; if (id) requestAnimationFrame(hero); };
 const fail = t => { $('#s-err').hidden = !t; $('#s-err').textContent = t || ''; };
 const url = p => new URL(p, location.href).href;
 async function missing() {
@@ -16,13 +16,16 @@ async function missing() {
   return out;
 }
 async function wake() { try { lock = await navigator.wakeLock.request('screen'); } catch {} }
-async function download() {
-  fail(); only('s-prog'); wake();
-  try { await navigator.storage.persist(); } catch {}
+const CHECKS = [['mic', 'Micrófono'], ['down', 'Idiomas guardados en el iPhone'], ['app', 'Abre sin internet'], ['load', 'Traductor en marcha'], ['test', 'Prueba real en los dos idiomas'], ['voice', 'Voces en español y en ruso']];
+let bad = 0, prep = false;
+function drawChecks() { $('#checks').innerHTML = CHECKS.map(([k, t]) => `<li id="c-${k}"><i><svg><use href="#i-ok"/></svg></i><span>${t}<small></small></span></li>`).join(''); }
+function mark(k, cls, sub = '') { const e = $('#c-' + k); if (!e) return; e.className = cls; e.querySelector('small').textContent = sub; if (cls === 'bad') bad++; }
+const sub = t => $('#p-sub').textContent = t;
+async function fetchAll() {
   const c = await caches.open(CACHE), left = await missing();
   let got = TOTAL - left.reduce((a, p) => a + p.size, 0);
-  const show = () => { $('#p-bar').value = got / TOTAL; $('#p-text').textContent = 'Descargando idiomas'; $('#p-sub').textContent = `${MB(got)} de ${MB(TOTAL)} MB. Si se corta, sigue por donde iba.`; };
-  show();
+  const show = () => { $('#p-bar').value = got / TOTAL; mark('down', 'now', `${MB(got)} de ${MB(TOTAL)} MB`); };
+  if (!left.length) return; show();
   const one = async p => {
     for (let t = 0; ; t++) {
       let n = 0;
@@ -36,33 +39,78 @@ async function download() {
       } catch (e) { got -= n; show(); if (t >= 3 || (e && e.name === 'QuotaExceededError')) throw e; await new Promise(r => setTimeout(r, 1500 * (t + 1))); }
     }
   };
-  try { await Promise.all([0, 1, 2].map(async () => { while (left.length) await one(left.shift()); })); start(); }
-  catch (e) {
-    $('#size').textContent = `${MB(TOTAL - got)} MB`; only('s-get');
-    fail(e.name === 'QuotaExceededError' ? 'No queda espacio en el iPhone. Libera 1 GB y vuelve a intentarlo.' : 'Se ha cortado la descarga. Comprueba el wifi y toca otra vez: sigue por donde iba.');
+  await Promise.all([0, 1, 2].map(async () => { while (left.length) await one(left.shift()); }));
+}
+async function shellSaved() {
+  if (!('serviceWorker' in navigator)) return false;
+  for (let i = 0; i < 40; i++) {
+    for (const k of await caches.keys()) if (k.startsWith('tr-app-') && await (await caches.open(k)).match(url('worker.js')) && await (await caches.open(k)).match(url('./'))) { const r = await navigator.serviceWorker.getRegistration(); if (r && r.active) return true; }
+    await new Promise(r => setTimeout(r, 500));
   }
+  return false;
 }
-async function start() {
+let onReady, onTest;
+async function engine() {
+  if (worker) return;
+  store.set('loading', '1'); await new Promise(r => setTimeout(r, 120));
+  book = await (await fetch('book.json')).json(); for (const [, l] of phrases) book.push(...l);
+  await new Promise((ok, no) => {
+    onReady = { ok, no };
+    worker = new Worker('worker.js'); worker.onmessage = e => on(e.data); worker.onerror = e => no(Error(e.message || 'error del navegador'));
+    worker.postMessage({ type: 'load', files: FILES, book });
+  });
+  store.set('loading', '0'); worker.postMessage({ type: 'pause', ms: +$('#o-pause').value });
+}
+const clip = async f => { const b = await (await fetch(f)).arrayBuffer(), i = new Int16Array(b.slice(44, b.byteLength - b.byteLength % 2)); return Float32Array.from(i, v => v / 32768); };
+// Un solo botón: guarda todo, lo arranca, lo prueba y dice si está listo.
+async function prepare() {
+  fail(); bad = 0; prep = true; drawChecks(); only('s-prog'); $('#p-bar').hidden = false; $('#p-bar').value = 0; sub('Deja la pantalla encendida.'); wake(); unlock(); $('#p-sub').classList.remove('yes');
+  try { await navigator.storage.persist(); } catch {}
+  let step = 'mic';
+  try {
+    mark('mic', 'now', 'Acepta el permiso si te lo pide');
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); mark('mic', 'ok'); } catch { mark('mic', 'bad', 'Sin permiso: Ajustes, Apps, Safari, Micrófono'); }
+    step = 'down'; mark('down', 'now'); await fetchAll(); mark('down', 'ok'); $('#p-bar').value = 1;
+    step = 'app'; mark('app', 'now'); if (await shellSaved()) mark('app', 'ok'); else mark('app', 'bad', 'No se ha guardado. Cierra y abre con wifi');
+    step = 'load'; mark('load', 'now', 'Tarda unos segundos'); $('#p-bar').value = 0; await engine(); mark('load', 'ok');
+    step = 'test'; mark('test', 'now'); const [e, r] = await Promise.all([clip('test-es.wav'), clip('test-ru.wav')]);
+    const t = await new Promise((ok, no) => { onTest = { ok, no }; worker.postMessage({ type: 'test', es: e, ru: r }); });
+    if (t.ok) mark('test', 'ok'); else mark('test', 'bad', 'La traducción de prueba no ha salido bien');
+    step = 'voice'; for (let i = 0; i < 10 && !(voice('es') && voice('ru')); i++) { loadVoices(); await new Promise(r => setTimeout(r, 200)); }
+    if (voice('es') && voice('ru')) mark('voice', 'ok'); else mark('voice', 'bad', $('#voices').textContent);
+  } catch (e) {
+    prep = false; if (step !== 'down') { worker && worker.terminate(); worker = null; }
+    mark(step, 'bad', step === 'down' ? (e.name === 'QuotaExceededError' ? 'No queda espacio. Libera 1 GB' : 'Se ha cortado. Comprueba el wifi') : 'Cierra otras apps e inténtalo otra vez (' + e.message + ')');
+    $('#get-text').textContent = 'Toca otra vez: sigue por donde iba.'; $('#b-get').textContent = 'Seguir preparando'; $('#s-get').hidden = false; $('#p-bar').hidden = true; sub(''); return;
+  }
+  prep = false; $('#p-bar').hidden = true; $('#s-done').hidden = false;
+  store.set('ready', bad ? '' : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }));
+  sub(bad ? 'Casi está: revisa lo marcado en rojo.' : 'Listo para el avión. Ya funciona sin internet.'); $('#p-sub').classList.toggle('yes', !bad);
+}
+async function open() {
   const crashed = store.get('loading') === '1';
-  only('s-prog'); $('#p-bar').value = 0; $('#p-text').textContent = 'Preparando los idiomas';
-  $('#p-sub').textContent = crashed ? 'La vez anterior no terminó. Si se vuelve a cerrar, cierra las demás apps del iPhone y ábrelo de nuevo.' : 'Tarda unos segundos cada vez que lo abres.';
-  store.set('loading', '1');
-  await new Promise(r => setTimeout(r, 150));
-  book = await (await fetch('book.json')).json();
-  worker = new Worker('worker.js'); worker.onmessage = e => on(e.data);
-  worker.onerror = e => { fail('No ha arrancado: ' + (e.message || 'error del navegador')); };
-  worker.postMessage({ type: 'load', files: FILES, book });
+  drawChecks(); only('s-prog'); $('#checks').innerHTML = ''; $('#p-bar').value = 0;
+  sub(crashed ? 'La vez anterior no terminó. Si se vuelve a cerrar, cierra las demás apps del iPhone.' : 'Abriendo el traductor');
+  try { await engine(); enter(); } catch (e) { fail('No se ha podido abrir (' + e.message + '). Cierra otras apps y vuelve a abrirlo.'); }
 }
+function enter() { $('#setup').hidden = true; $('#talk').hidden = false; set('idle'); fitAll(); }
 async function boot() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !prep && state === 'idle' && !turns.length) location.reload(); });
+  }
   if (!('caches' in self) || !self.WebAssembly) { $('#setup').hidden = false; return fail('Este navegador no puede guardar los idiomas. Abre el enlace en Safari.'); }
-  const left = await missing();
-  if (!left.length) return start();
-  $('#size').textContent = MB(left.reduce((a, p) => a + p.size, 0)) + ' MB';
-  only(ios && !standalone ? 's-install' : 's-get');
+  try { phrases = await (await fetch('phrases.json')).json(); } catch {}
+  const left = await missing(), mb = MB(left.reduce((a, p) => a + p.size, 0));
+  if (!left.length && store.get('ready')) return open();
+  $('#get-text').innerHTML = left.length ? `Un toque y queda todo guardado y comprobado. Baja <b>${mb} MB</b> una sola vez, así que hazlo con wifi.` : 'Los idiomas ya están en tu iPhone. Un toque y se comprueba que todo funciona sin internet.';
+  only(ios && !standalone && left.length ? 's-install' : 's-get');
 }
 $('#b-here').onclick = () => only('s-get');
-$('#b-get').onclick = download;
+$('#b-get').onclick = prepare;
+$('#b-start').onclick = enter;
+$('#b-hear').onclick = () => { session('playback'); speak('ru', 'Здравствуйте! Переводчик готов.'); };
 
 /* ---------- Voz del iPhone ---------- */
 const VOZ = { es: 'es-ES', ru: 'ru-RU' };
@@ -90,6 +138,7 @@ function speak(l, text) {
     u.onend = () => end(true); u.onerror = () => end(false); speak.u = u; synth.speak(u);
   });
 }
+const unlock = () => { if (synth) { synth.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } }; // Safari solo deja hablar después de un toque
 const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} };
 
 /* ---------- Micrófono ---------- */
@@ -116,18 +165,35 @@ function feed(rate, data) {
   level(Math.min(1, Math.sqrt(s / data.length) * 9));
   worker.postMessage({ type: 'audio', rate, data }, [data.buffer]);
 }
-const level = v => $('#b-go').style.setProperty('--lv', v.toFixed(2));
+// Ondas: siguen tu voz al escuchar y se mueven solas al traducir y al hablar.
+const bars = new Float32Array(48), calm = matchMedia('(prefers-reduced-motion:reduce)').matches; let lv = 0, raf = 0, lang = 'es';
+const level = v => { lv = v; if (!raf) raf = requestAnimationFrame(draw); };
+function paint(c, color) {
+  const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w) return;
+  if (c.width !== w * d || c.height !== h * d) { c.width = w * d; c.height = h * d; }
+  const x = c.getContext('2d'), n = Math.floor(w / 8), m = (n - 1) / 2; x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) { const k = Math.min(47, Math.round(Math.abs(i - m))), a = Math.max(3, bars[k] * h * .95 * (1 - .55 * Math.abs(i - m) / m)); x.fillStyle = typeof color === 'string' ? color : color(i / (n - 1)); x.beginPath(); x.roundRect ? x.roundRect(i * 8 + 2, (h - a) / 2, 4, a, 2) : x.rect(i * 8 + 2, (h - a) / 2, 4, a); x.fill(); }
+}
+function draw(t) {
+  raf = 0; const dark = matchMedia('(prefers-color-scheme:dark)').matches;
+  let v = lv; if (state === 'think') v = .22 + .12 * Math.sin(t / 130); if (state === 'speak') v = calm ? .4 : .3 + .3 * Math.abs(Math.sin(t / 90) * Math.sin(t / 233));
+  if (!draw.t || t - draw.t > 33) { bars.copyWithin(1, 0); bars[0] += (Math.min(1, v) - bars[0]) * .6; draw.t = t; }
+  const blue = dark ? '#7ea6ff' : '#0b3a9e', gold = dark ? '#ffd95a' : '#f0b400';
+  paint($('#wave'), state === 'speak' ? (lang === 'es' ? blue : gold) : state === 'idle' ? (dark ? '#3a3e46' : '#cfd3d9') : '#d52b1e');
+  if (state !== 'idle' || bars.some(b => b > .02)) raf = requestAnimationFrame(draw);
+}
+function hero() { for (let i = 0; i < 48; i++) bars[i] = .25 + .6 * Math.abs(Math.sin(i * 1.3) * Math.cos(i * .37)); paint($('#hero-wave'), p => p < .5 ? '#e8ab00' : '#2a5fd0'); bars.fill(0); }
 
 /* ---------- Conversación ---------- */
 const T = { idle: 'Toca y empieza a hablar', listen: 'Escuchando, habla en español o en ruso', hear: 'Escuchando', think: 'Traduciendo', speak: 'Hablando' };
 let forced = null, gen = 0;
 function set(s, t) {
-  state = s; $('#state').textContent = t || (s === 'listen' && forced ? (forced === 'es' ? 'Escuchando español' : 'Escuchando ruso') : T[s]);
+  state = s; document.body.classList.toggle('run', s !== 'idle'); if (!raf) raf = requestAnimationFrame(draw); $('#state').textContent = t || (s === 'listen' && forced ? (forced === 'es' ? 'Escuchando español' : 'Escuchando ruso') : T[s]);
   const run = s !== 'idle'; $('#go-ico').setAttribute('href', run ? '#i-stop' : '#i-mic'); $('#b-go').setAttribute('aria-label', run ? 'Parar' : 'Empezar a traducir');
-  for (const l of ['es', 'ru']) $('#side-' + l).classList.toggle('on', s === 'listen' && forced === l);
+  for (const l of ['es', 'ru']) $('#side-' + l).classList.toggle('on', (s === 'listen' || s === 'hear') && forced === l);
 }
 async function go() {
-  const g = ++gen; if (synth) { synth.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } // desbloquea la voz con este toque
+  const g = ++gen; unlock();
   if (!lock || lock.released) wake();
   await listen(g);
 }
@@ -144,7 +210,10 @@ async function listen(g) {
   }
 }
 function stop(t) { gen++; micOff(); if (synth) synth.cancel(); forced = null; set('idle', t); }
-function put(l, text, cls = '') { const e = $('#t-' + l); e.textContent = text; e.className = 'txt ' + cls + (text.length > 90 ? ' small' : ''); e.scrollTop = 0; }
+function fit(e, max, min) { let s = max; e.style.fontSize = s + 'px'; while (s > min && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) e.style.fontSize = (s -= 2) + 'px'; }
+const fitAll = () => { for (const l of ['es', 'ru']) { const e = $('#t-' + l); fit(e, e.classList.contains('hint') ? 21 : 46, 18); } if (!raf) raf = requestAnimationFrame(draw); };
+function put(l, text, cls = 'new') { const e = $('#t-' + l), s = document.createElement('span'); s.textContent = text; e.replaceChildren(s); e.className = 'txt ' + cls; fit(e, cls === 'hint' ? 21 : 46, 18); }
+addEventListener('resize', fitAll); document.fonts?.ready.then(() => { fitAll(); if (!$('#setup').hidden) hero(); });
 function show(t) {
   const o = t.lang === 'es' ? 'ru' : 'es'; put(t.lang, t.src); put(o, t.out);
   $('#tag-es').textContent = t.lang === 'es' ? 'Has dicho' : 'Te dicen'; $('#tag-ru').textContent = t.lang === 'ru' ? 'Вы сказали' : 'Вам говорят';
@@ -154,14 +223,16 @@ function log() {
   $('#log').replaceChildren(...(turns.length ? turns.map(t => {
     const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
     li.innerHTML = `<svg><use href="#f-${t.lang}"/></svg>`; b.textContent = t.src; s.textContent = t.out; li.append(b, s); return li;
-  }) : [Object.assign(document.createElement('p'), { className: 'mut', textContent: 'Aquí se guarda lo que vais diciendo hasta que cierres la app.' })]));
+  }) : [Object.assign(document.createElement('p'), { className: 'mut', textContent: 'Aquí sale lo que vais diciendo, hasta que cierres la app.' })]));
 }
 async function on(m) {
   if (m.type === 'step') { $('#p-bar').value = m.k / m.n; return; }
-  if (m.type === 'ready') { store.set('loading', '0'); $('#setup').hidden = true; $('#talk').hidden = false; worker.postMessage({ type: 'pause', ms: +$('#o-pause').value }); set('idle'); return; }
+  if (m.type === 'tested') { onTest.ok(m); return; }
+  if (m.type === 'ready') { onReady.ok(); return; }
   if (m.type === 'error') {
     console.error(m.during, m.message);
-    if (m.during === 'load') { fail('No se han podido preparar los idiomas (' + m.message + '). Cierra otras apps y vuelve a abrirlo.'); return; }
+    if (m.during === 'load') { onReady.no(Error(m.message)); return; }
+    if (m.during === 'test') { onTest.no(Error(m.message)); return; }
     if (state !== 'idle') stop('Algo ha fallado. Toca para seguir.'); return;
   }
   if (state === 'idle' && !on.typing) return;
@@ -172,7 +243,7 @@ async function on(m) {
   if (m.type === 'done') {
     const t = { lang: m.lang, src: m.src, out: m.out, typed: on.typing }, only1 = on.typing, g = gen; on.typing = false; forced = null;
     if (m.id != null) turns[m.id] = t; else turns.push(t);
-    show(t); set('speak'); micOff(); session('playback'); await speak(m.lang === 'es' ? 'ru' : 'es', t.out);
+    lang = m.lang; show(t); set('speak'); micOff(); session('playback'); await speak(m.lang === 'es' ? 'ru' : 'es', t.out);
     if (g !== gen) return;
     if (only1) set('idle'); else { await new Promise(r => setTimeout(r, 150)); listen(g); }
   }
@@ -190,7 +261,7 @@ $$('[data-force]').forEach(b => b.onclick = () => {
 });
 $$('[data-say]').forEach(b => b.onclick = async () => {
   const l = b.dataset.say, t = turns.at(-1); if (!t || state === 'think') return;
-  const was = state !== 'idle', g = ++gen; micOff(); set('speak'); session('playback');
+  const was = state !== 'idle', g = ++gen; micOff(); lang = l === 'ru' ? 'es' : 'ru'; set('speak'); session('playback');
   await speak(l, t.lang === l ? t.src : t.out); if (g !== gen) return; if (was) listen(g); else set('idle');
 });
 $$('[data-redo]').forEach(b => b.onclick = () => {
@@ -200,14 +271,30 @@ $$('[data-redo]').forEach(b => b.onclick = () => {
 $$('[data-test]').forEach(b => b.onclick = () => { session('playback'); loadVoices(); speak(b.dataset.test, b.dataset.test === 'es' ? 'Hola, así sueno en español.' : 'Здравствуйте, так я говорю по-русски.'); });
 const flip = f => { document.body.classList.toggle('flip', f); $('#b-rot').setAttribute('aria-pressed', f); store.set('flip', f ? 1 : 0); };
 $('#b-rot').onclick = () => flip(!document.body.classList.contains('flip'));
-$('#b-more').onclick = () => { if (state !== 'idle') stop(); loadVoices(); log(); $('#sheet').showModal(); };
+const sheet = (id, f) => () => { if (state !== 'idle') stop(); f(); $(id).showModal(); };
+$('#b-more').onclick = sheet('#sheet', () => { loadVoices(); $('#fly').textContent = store.get('ready') ? 'Listo sin internet, comprobado el ' + store.get('ready') : 'Sin comprobar todavía'; });
+$('#b-log').onclick = sheet('#d-log', log);
+let cat = 0;
+function drawPhr() {
+  $('#cats').replaceChildren(...phrases.map(([n], i) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === cat); b.onclick = () => { cat = i; drawPhr(); }; return b; }));
+  $('#phr').replaceChildren(...(phrases[cat] || [0, []])[1].map(([e, r]) => {
+    const li = document.createElement('li'), b = document.createElement('button'), x = document.createElement('b'), y = document.createElement('span'); x.textContent = e; y.textContent = r; y.lang = 'ru'; b.append(x, y); li.append(b);
+    b.onclick = async () => { $('#d-phr').close(); const t = { lang: 'es', src: e, out: r, typed: true }, g = ++gen; turns.push(t); lang = 'es'; show(t); set('speak'); session('playback'); await speak('ru', r); if (g === gen) set('idle', 'Toca el botón para escuchar la respuesta'); };
+    return li;
+  }));
+}
+$('#b-phr').onclick = sheet('#d-phr', drawPhr);
+$('#b-again').onclick = () => { $('#sheet').close(); $('#talk').hidden = true; prepare(); };
+// Tocar el texto lo pone a pantalla completa, para enseñárselo a alguien en un sitio con ruido.
+$$('[data-big]').forEach(b => b.onclick = () => { if (!turns.length || b.classList.contains('live') || !b.textContent) return; const d = $('#d-big'); d.className = b.dataset.big; $('#big-t').textContent = b.textContent; $('#big-t').lang = b.dataset.big; d.showModal(); fit($('#big-x'), 92, 24); });
+$('#big-x').onclick = () => $('#d-big').close();
 $('#write').onsubmit = e => {
   e.preventDefault(); const t = $('#w-in').value.trim(); if (!t || !worker) return;
-  $('#w-in').value = ''; $('#sheet').close(); on.typing = true; if (synth) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); }
+  $('#w-in').value = ''; $('#sheet').close(); on.typing = true; unlock();
   set('think'); worker.postMessage({ type: 'text', lang: /[а-яё]/i.test(t) ? 'ru' : 'es', text: t });
 };
 for (const k of ['pause', 'rate']) { const e = $('#o-' + k), v = store.get(k); if (v && [...e.options].some(o => o.value === v)) e.value = v; e.onchange = () => { store.set(k, e.value); if (k === 'pause' && worker) worker.postMessage({ type: 'pause', ms: +e.value }); }; }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stop('En pausa. Toca para seguir.'); } else if (!$('#s-prog').hidden) wake(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (state !== 'idle') stop('En pausa. Toca para seguir.'); } else if (prep) wake(); });
 put('es', 'Toca el botón rojo y habla. Cuando te calles, se oirá en ruso. Después le toca a la otra persona.', 'hint');
 put('ru', 'Говорите по-русски. Когда вы замолчите, перевод прозвучит по-испански.', 'hint');
 flip(store.get('flip') === '1'); log(); boot();

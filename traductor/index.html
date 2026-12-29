@@ -23,29 +23,36 @@
   <symbol id="i-vol" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-swap" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 8h14l-3.500-3.500M20 16H6l3.500 3.500"/></symbol>
   <symbol id="i-rot" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/></symbol>
+  <symbol id="i-phr" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5"/></symbol>
+  <symbol id="i-set" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h9M19 7h1M4 17h1M11 17h9"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></g></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 7h14M5 12h14M5 17h9"/></symbol>
 </svg>
 
 <main id="setup" hidden>
-  <div class="flags"><svg><use href="#f-es"/></svg><svg><use href="#f-ru"/></svg></div>
-  <h1>Tú hablas español. Suena en ruso. Y al revés.</h1>
+  <div class="hero" aria-hidden="true"><svg><use href="#f-es"/></svg><canvas id="hero-wave"></canvas><svg><use href="#f-ru"/></svg></div>
+  <h1>Habla en español. Que te entiendan en ruso.</h1>
   <section id="s-install" hidden>
-    <p>Primero ponlo en la pantalla de inicio, que es lo que le permite funcionar sin internet:</p>
+    <p>Primero ponlo en la pantalla de inicio. Es lo que le permite funcionar en el avión:</p>
     <ol>
       <li>Toca <b>Compartir</b> en la barra de Safari.</li>
       <li>Elige <b>Añadir a pantalla de inicio</b>.</li>
-      <li>Abre <b>Traductor</b> desde el icono nuevo y descarga ahí las voces.</li>
+      <li>Abre <b>Traductor</b> desde el icono nuevo.</li>
     </ol>
     <button class="link" id="b-here">Usarlo en esta pestaña sin instalar</button>
   </section>
   <section id="s-get" hidden>
-    <p>Falta bajar los idiomas: <b id="size"></b>, una sola vez y con wifi. Deja la pantalla encendida hasta que termine.</p>
-    <button class="big" id="b-get">Descargar idiomas</button>
+    <p id="get-text"></p>
+    <button class="big" id="b-get">Preparar para el avión</button>
   </section>
   <section id="s-prog" hidden>
-    <p id="p-text" role="status"></p>
-    <progress id="p-bar" max="1" value="0"></progress>
-    <p class="mut" id="p-sub"></p>
+    <ul id="checks"></ul>
+    <progress id="p-bar" max="1" value="0" aria-label="Progreso"></progress>
+    <p class="mut" id="p-sub" role="status"></p>
+  </section>
+  <section id="s-done" hidden>
+    <button class="big" id="b-start">Empezar a traducir</button>
+    <button class="link" id="b-hear">Oír la voz en ruso</button>
   </section>
   <p class="err" id="s-err" role="alert" hidden></p>
 </main>
@@ -53,32 +60,42 @@
 <main id="talk" hidden>
   <section class="side ru" id="side-ru" lang="ru">
     <header><button class="who" data-force="ru"><svg><use href="#f-ru"/></svg><span>Русский</span></button><span class="tag" id="tag-ru"></span></header>
-    <p class="txt" id="t-ru"></p>
-    <footer><button data-say="ru" aria-label="Repetir en ruso"><svg><use href="#i-vol"/></svg><span>Повторить</span></button><button data-redo="es" hidden><svg><use href="#i-swap"/></svg><span lang="es">Era español</span></button></footer>
+    <button class="txt" id="t-ru" data-big="ru"></button>
+    <footer><button data-say="ru"><svg><use href="#i-vol"/></svg><span>Повторить</span></button><button data-redo="es" lang="es" hidden><svg><use href="#i-swap"/></svg><span>Era español</span></button></footer>
   </section>
   <nav>
-    <button id="b-rot" aria-label="Girar la parte rusa hacia la otra persona"><svg><use href="#i-rot"/></svg></button>
-    <button id="b-go" aria-label="Empezar a traducir"><i></i><svg><use href="#i-mic" id="go-ico"/></svg></button>
-    <button id="b-more" aria-label="Conversación y ajustes"><svg><use href="#i-list"/></svg></button>
+    <canvas id="wave" aria-hidden="true"></canvas>
+    <button id="b-rot"><svg><use href="#i-rot"/></svg><span>Girar</span></button>
+    <button id="b-phr"><svg><use href="#i-phr"/></svg><span>Frases</span></button>
+    <button id="b-go" aria-label="Empezar a traducir"><svg><use href="#i-mic" id="go-ico"/></svg></button>
+    <button id="b-log"><svg><use href="#i-list"/></svg><span>Historial</span></button>
+    <button id="b-more"><svg><use href="#i-set"/></svg><span>Ajustes</span></button>
     <p id="state" role="status"></p>
   </nav>
   <section class="side es" id="side-es">
     <header><button class="who" data-force="es"><svg><use href="#f-es"/></svg><span>Español</span></button><span class="tag" id="tag-es"></span></header>
-    <p class="txt" id="t-es"></p>
-    <footer><button data-say="es" aria-label="Repetir en español"><svg><use href="#i-vol"/></svg><span>Repetir</span></button><button data-redo="ru" hidden><svg><use href="#i-swap"/></svg><span>Era ruso</span></button></footer>
+    <button class="txt" id="t-es" data-big="es"></button>
+    <footer><button data-say="es"><svg><use href="#i-vol"/></svg><span>Repetir</span></button><button data-redo="ru" hidden><svg><use href="#i-swap"/></svg><span>Era ruso</span></button></footer>
   </section>
 </main>
 
+<dialog id="d-phr"><form method="dialog"><h2>Frases listas</h2><button class="close">Cerrar</button></form>
+  <p class="mut">Toca una y sonará en ruso.</p>
+  <div id="cats" role="tablist"></div><ul id="phr"></ul></dialog>
+<dialog id="d-log"><form method="dialog"><h2>Historial</h2><button class="close">Cerrar</button></form>
+  <ul id="log"></ul></dialog>
+<dialog id="d-big"><button id="big-x"><span id="big-t"></span></button></dialog>
 <dialog id="sheet">
-  <form method="dialog"><h2>Conversación</h2><button class="close">Cerrar</button></form>
-  <ul id="log"></ul>
+  <form method="dialog"><h2>Ajustes</h2><button class="close">Cerrar</button></form>
   <h2>Escribir en vez de hablar</h2>
   <form id="write"><input id="w-in" autocomplete="off" enterkeyhint="send" aria-label="Texto para traducir" placeholder="Escribe en español o en ruso"><button class="mid">Traducir</button></form>
-  <h2>Ajustes</h2>
+  <h2>Voz</h2>
   <label class="row">Espera antes de traducir<select id="o-pause"><option value="600">Corta</option><option value="900" selected>Normal</option><option value="1500">Larga</option></select></label>
   <label class="row">Velocidad de la voz<select id="o-rate"><option value="0.8">Lenta</option><option value="0.95" selected>Normal</option><option value="1.1">Rápida</option></select></label>
   <div class="row">Probar voces<span><button class="mid" data-test="es">Español</button> <button class="mid" data-test="ru">Ruso</button></span></div>
   <p class="mut" id="voices"></p>
+  <h2>Avión</h2>
+  <div class="row"><span id="fly"></span><button class="mid" id="b-again">Comprobar otra vez</button></div>
   <p class="mut">Reconocimiento: NVIDIA NeMo (CC BY 4.0), Vosk/k2 (Apache 2.0) y Silero. Traducción: modelos de Mozilla Firefox. Todo se ejecuta en el teléfono.</p>
 </dialog>
 <script src="files.js"></script>

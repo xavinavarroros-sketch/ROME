@@ -105,6 +105,12 @@ async function hear(a) {
   const lang = !e ? 'ru' : !r ? 'es' : which(e, r);
   return { lang, es: e ? e.text : '', ru: r ? r.text : '' };
 }
+// Prueba completa antes del avión: dos grabaciones pasan por todo el recorrido.
+async function selftest(a, b) {
+  const e = await ASR.spanish(ort, es, a), r = await ASR.russian(ort, ru, b), mt = (p, q) => MT[p].translate(q);
+  const x = await Rules.translate('es', e.text, mt), y = await Rules.translate('ru', r.text, mt);
+  say('tested', { ok: /café/i.test(e.text) && /паспорт/i.test(r.text) && /коф|латте/i.test(x.out) && /pasaporte/i.test(y.out), detail: [e.text, x.out, r.text, y.out] });
+}
 async function partial() { const x = await hear(join(seg)); if (x[x.lang]) say('partial', { lang: x.lang, text: x[x.lang] }); }
 let last = null;
 async function finish() {
@@ -141,6 +147,7 @@ onmessage = ({ data: m }) => {
     else if (m.type === 'audio') await audio(m.rate, m.data);
     else if (m.type === 'reset') { resetVad(); force = m.force || null; }
     else if (m.type === 'text') await answer(m.lang, m.text);
+    else if (m.type === 'test') await selftest(m.es, m.ru);
     else if (m.type === 'redo') await redo(m.lang, m.id);
   }).catch(e => say('error', { during: m.type, message: String(e && e.message || e) })).finally(() => queued--);
 };
